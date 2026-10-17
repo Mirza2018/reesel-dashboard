@@ -28,15 +28,8 @@ export default function Header() {
 
   return (
     <header className="fixed top-0 left-0 right-0 md:left-64 bg-black border-b border-gray-800 z-30">
-      <div className="px-6 py-4 flex items-center justify-between">
-        {/* Search Bar */}
-        <div className="flex-1 max-w-md">
-          <input
-            type="text"
-            placeholder="Search here..."
-            className="w-full px-4 py-2 rounded-lg border border-gray-700 bg-black text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-600"
-          />
-        </div>
+      <div className="px-6 py-4 flex items-center justify-end">
+
 
         {/* Right Section */}
         <div className="flex items-center gap-6 ml-4">
