@@ -4,10 +4,17 @@ const dashboardApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     // Dashboard Overview
     getDashboardOverview: builder.query({
-      query: () => ({
-        url: "dashboard/",
-        method: "GET",
-      }),
+      query: (growthFilter = "this_year") => {
+        const filter =
+          typeof growthFilter === "object"
+            ? growthFilter?.growth_filter || "this_year"
+            : growthFilter || "this_year";
+        return {
+          url: "dashboard/overview/",
+          method: "GET",
+          params: { growth_filter: filter },
+        };
+      },
       providesTags: ["Dashboard"],
     }),
 
