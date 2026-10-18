@@ -15,6 +15,20 @@ const dashboardApi = baseApi.injectEndpoints({
           params: { growth_filter: filter },
         };
       },
+      transformResponse: (response) => {
+        // Automatically unwrap double-nested { data: { success: true, data: { ... } } }
+        if (
+          response?.data?.data &&
+          typeof response.data.data === "object" &&
+          !Array.isArray(response.data.data)
+        ) {
+          return {
+            ...response,
+            data: response.data.data,
+          };
+        }
+        return response;
+      },
       providesTags: ["Dashboard"],
     }),
 

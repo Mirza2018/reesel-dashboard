@@ -17,6 +17,7 @@ import {
   useDeleteUserMutation,
 } from '../redux/features/dashboard/dashboardApi';
 import { getImageUrl } from '../config/env';
+import DeleteModal from '../components/DeleteModal';
 import { toast } from 'sonner';
 
 export default function UsersPage() {
@@ -24,6 +25,7 @@ export default function UsersPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [userToDelete, setUserToDelete] = useState(null);
 
   // Fetch users with page, search, and limit parameters
   const { data, isLoading, isFetching, isError, refetch } = useGetUsersQuery({
@@ -53,17 +55,15 @@ export default function UsersPage() {
     }
   };
 
-  // Delete user with confirmation
-  const handleDeleteUser = async (user) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete user "${user.name || user.email}"?`
-    );
-    if (!confirmed) return;
+  // Confirm delete user from modal
+  const handleConfirmDeleteUser = async () => {
+    if (!userToDelete) return;
 
-    setActionLoadingId(`delete-${user.id}`);
+    setActionLoadingId(`delete-${userToDelete.id}`);
     try {
-      const res = await deleteUser(user.id).unwrap();
+      const res = await deleteUser(userToDelete.id).unwrap();
       toast.success(res?.message || 'User deleted successfully');
+      setUserToDelete(null);
     } catch (err) {
       toast.error(err?.data?.message || 'Failed to delete user');
     } finally {
@@ -320,17 +320,13 @@ export default function UsersPage() {
 
                             {/* Delete User Button */}
                             <button
-                              onClick={() => handleDeleteUser(user)}
+                              onClick={() => setUserToDelete(user)}
                               disabled={isToggleLoading || isDeleteLoading}
-                              className="p-1.5 rounded-lg border border-[#2e313d] text-[#8e92a4] hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 transition disabled:opacity-50"
+                              className="p-1.5 rounded-lg border border-[#2e313d] text-[#8e92a4] hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-400 transition disabled:opacity-50 cursor-pointer"
                               title="Delete user"
                               aria-label="Delete user"
                             >
-                              {isDeleteLoading ? (
-                                <Loader2 size={16} className="animate-spin" />
-                              ) : (
-                                <Trash2 size={16} />
-                              )}
+                              <Trash2 size={16} />
                             </button>
                           </div>
                         </td>
@@ -399,6 +395,49 @@ export default function UsersPage() {
           )}
         </div>
       </div>
+
+      {/* Delete User Confirmation Modal */}
+      <DeleteModal
+        isOpen={Boolean(userToDelete)}
+        onClose={() => {
+          if (!actionLoadingId) setUserToDelete(null);
+        }}
+        onConfirm={handleConfirmDeleteUser}
+        title="Delete User"
+        isLoading={Boolean(actionLoadingId && actionLoadingId.startsWith('delete-'))}
+        confirmText="Delete User"
+        itemName={userToDelete?.name || userToDelete?.email}
+        itemDetails={
+          userToDelete ? (
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-[#1b1c24] border border-[#2e313d] flex items-center justify-center overflow-hidden shrink-0">
+                {userToDelete.photo ? (
+                  <img
+                    src={getImageUrl(userToDelete.photo)}
+                    alt={userToDelete.name || 'User'}
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      e.target.style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <span className="text-sm font-semibold text-[#8e92a4]">
+                    {(userToDelete.name || userToDelete.email || 'U')[0]?.toUpperCase()}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium text-white text-sm truncate">
+                  {userToDelete.name || 'Unnamed User'}
+                </div>
+                <div className="text-xs text-[#8e92a4] truncate">
+                  {userToDelete.email}
+                </div>
+              </div>
+            </div>
+          ) : null
+        }
+      />
     </Layout>
   );
 }

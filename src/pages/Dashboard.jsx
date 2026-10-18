@@ -142,27 +142,83 @@ export default function Dashboard() {
   const { data, isLoading, isFetching, isError, refetch } =
     useGetDashboardOverviewQuery(growthFilter);
 
-  const dashboardData = data?.data;
+  const dashboardData = useMemo(() => {
+    let current = data;
+    // Safely unwrap up to 3 levels of nested { data: ... }
+    for (let i = 0; i < 3; i++) {
+      if (
+        current &&
+        typeof current === 'object' &&
+        current.data &&
+        typeof current.data === 'object' &&
+        !Array.isArray(current.data)
+      ) {
+        current = current.data;
+      }
+    }
+    return current;
+  }, [data]);
+
   const header = dashboardData?.header;
   const userOverview = dashboardData?.user_overview;
   const growthOverview = dashboardData?.growth_overview;
 
   // Real stats cards directly from API response
   const statCards = useMemo(() => {
-    const cards = userOverview?.cards || [];
-    return cards.map((c) => ({
-      id: c.id,
-      title: c.title,
-      value: c.value,
-      subtitle: c.subtitle,
-      hasCrown:
-        c.icon === 'crown' ||
-        c.icon === 'award' ||
-        c.icon === 'users' ||
-        c.id === 'total_user' ||
-        c.id === 'plus_user' ||
-        c.id === 'premium_user',
-    }));
+    if (
+      userOverview?.cards &&
+      Array.isArray(userOverview.cards) &&
+      userOverview.cards.length > 0
+    ) {
+      return userOverview.cards.map((c) => ({
+        id: c.id,
+        title: c.title,
+        value: c.value,
+        subtitle: c.subtitle,
+        hasCrown:
+          c.icon === 'crown' ||
+          c.icon === 'award' ||
+          c.icon === 'users' ||
+          c.id === 'total_user' ||
+          c.id === 'plus_user' ||
+          c.id === 'premium_user',
+      }));
+    }
+
+    if (userOverview) {
+      return [
+        {
+          id: 'total_user',
+          title: 'Total User',
+          subtitle: 'Total registered user since',
+          value: userOverview.total_users ?? 0,
+          hasCrown: true,
+        },
+        {
+          id: 'free_user',
+          title: 'Free Plan User',
+          subtitle: 'Total users who are using free plan',
+          value: userOverview.free_plan_users ?? 0,
+          hasCrown: false,
+        },
+        {
+          id: 'plus_user',
+          title: 'rai Plus User',
+          subtitle: 'Total users who are using plus plan',
+          value: userOverview.plus_users ?? 0,
+          hasCrown: true,
+        },
+        {
+          id: 'premium_user',
+          title: 'rai Premium User',
+          subtitle: 'Total users who are using premium plan',
+          value: userOverview.premium_users ?? 0,
+          hasCrown: true,
+        },
+      ];
+    }
+
+    return [];
   }, [userOverview]);
 
   // Real chart points directly from API response
@@ -200,25 +256,33 @@ export default function Dashboard() {
     'this_year',
   ];
 
+  const hasData = Boolean(
+    dashboardData && (header || userOverview || growthOverview)
+  );
+
   // If initial load and no real data yet, show skeleton loading
-  if (isLoading || !dashboardData) {
+  if (isLoading || (!hasData && !isError)) {
     return (
       <Layout>
-        {isError ? (
-          <div className="w-full p-8 bg-[#121316] border border-[#22242b] rounded-2xl text-center">
-            <p className="text-red-400 mb-4 text-sm font-medium">
-              Failed to load dashboard overview data.
-            </p>
-            <button
-              onClick={() => refetch()}
-              className="px-4 py-2 bg-[#1e2029] hover:bg-[#282a36] text-white text-sm rounded-lg border border-[#2e313d] transition"
-            >
-              Try Again
-            </button>
-          </div>
-        ) : (
-          <DashboardSkeleton />
-        )}
+        <DashboardSkeleton />
+      </Layout>
+    );
+  }
+
+  if (isError && !hasData) {
+    return (
+      <Layout>
+        <div className="w-full p-8 bg-[#121316] border border-[#22242b] rounded-2xl text-center">
+          <p className="text-red-400 mb-4 text-sm font-medium">
+            Failed to load dashboard overview data.
+          </p>
+          <button
+            onClick={() => refetch()}
+            className="px-4 py-2 bg-[#1e2029] hover:bg-[#282a36] text-white text-sm rounded-lg border border-[#2e313d] transition"
+          >
+            Try Again
+          </button>
+        </div>
       </Layout>
     );
   }
