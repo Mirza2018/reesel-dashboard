@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useSelector } from 'react-redux';
-import { ChevronDown, User } from 'lucide-react';
+import { ChevronDown, User, Loader2 } from 'lucide-react';
 import {
   LineChart,
   Line,
@@ -38,7 +37,7 @@ function UserCardIcon({ hasCrown = false }) {
   );
 }
 
-// Maps numerical values to the visual Y-axis levels [0..6] (0, 10, 20, 50, 100, 500, 1000)
+// Maps numerical values to visual Y-axis levels [0..6] (0, 10, 20, 50, 100, 500, 1000)
 function valueToLevel(val) {
   const v = Number(val) || 0;
   if (v <= 0) return 0;
@@ -58,79 +57,115 @@ const FILTER_DISPLAY_MAP = {
   this_week: 'This Week',
 };
 
+// Loading Skeleton matching exact dashboard structure
+function DashboardSkeleton() {
+  return (
+    <div className="w-full space-y-6 animate-pulse">
+      {/* Top Greeting Banner Skeleton */}
+      <div className="bg-[#121316] border border-[#22242b] rounded-2xl p-6">
+        <div className="h-4 w-28 bg-[#1e2029] rounded mb-2"></div>
+        <div className="h-8 w-60 bg-[#1e2029] rounded"></div>
+      </div>
+
+      {/* User Overview Skeleton */}
+      <div className="bg-[#121316] border border-[#22242b] rounded-2xl p-6">
+        <div className="h-6 w-36 bg-[#1e2029] rounded mb-6"></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="bg-[#16171d] border border-[#252732] rounded-xl p-5"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div className="h-7 w-12 bg-[#1e2029] rounded"></div>
+                <div className="w-9 h-9 rounded-full bg-[#1e2029]"></div>
+              </div>
+              <div className="h-4 w-24 bg-[#1e2029] rounded mb-2"></div>
+              <div className="h-3 w-40 bg-[#1e2029] rounded"></div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Growth Overview Skeleton */}
+      <div className="bg-[#121316] border border-[#22242b] rounded-2xl p-6">
+        <div className="flex items-center justify-between mb-6">
+          <div className="h-6 w-40 bg-[#1e2029] rounded"></div>
+          <div className="h-8 w-28 bg-[#1e2029] rounded-lg"></div>
+        </div>
+        <div className="h-64 w-full bg-[#16171d] rounded-xl flex items-center justify-center">
+          <div className="text-[#8e92a4] text-sm flex items-center gap-2">
+            <Loader2 className="w-5 h-5 animate-spin text-[#8e92a4]" />
+            <span>Loading growth overview...</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Today's Subscriber List Skeleton */}
+      <div>
+        <div className="h-6 w-52 bg-[#1e2029] rounded mb-4"></div>
+        <div className="bg-[#121316] border border-[#22242b] rounded-2xl p-6">
+          <div className="space-y-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div
+                key={i}
+                className="flex items-center justify-between py-3 border-b border-[#22242b] last:border-b-0"
+              >
+                <div className="h-4 w-8 bg-[#1e2029] rounded"></div>
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#1e2029]"></div>
+                  <div className="space-y-1">
+                    <div className="h-4 w-24 bg-[#1e2029] rounded"></div>
+                    <div className="h-3 w-16 bg-[#1e2029] rounded"></div>
+                  </div>
+                </div>
+                <div className="h-4 w-32 bg-[#1e2029] rounded"></div>
+                <div className="h-4 w-24 bg-[#1e2029] rounded"></div>
+                <div className="h-4 w-20 bg-[#1e2029] rounded"></div>
+                <div className="h-4 w-20 bg-[#1e2029] rounded"></div>
+                <div className="h-4 w-14 bg-[#1e2029] rounded-full"></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
-  // Initially growth_filter will be 'this_year'
+  // Initially growth_filter is 'this_year'
   const [growthFilter, setGrowthFilter] = useState('this_year');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  // Fetch dashboard overview from API with growth_filter param
-  const { data } = useGetDashboardOverviewQuery(growthFilter);
-  const dashboardData = data?.data;
+  // Fetch real data from API
+  const { data, isLoading, isFetching, isError, refetch } =
+    useGetDashboardOverviewQuery(growthFilter);
 
+  const dashboardData = data?.data;
   const header = dashboardData?.header;
   const userOverview = dashboardData?.user_overview;
   const growthOverview = dashboardData?.growth_overview;
 
-  const authUser = useSelector((state) => state.auth?.user);
-
-  // Fallback user display name
-  const fallbackUserName =
-    authUser?.name ||
-    authUser?.fullName ||
-    authUser?.username ||
-    'Peter John White';
-
-  // Stats cards configuration from API or fallbacks
+  // Real stats cards directly from API response
   const statCards = useMemo(() => {
-    if (userOverview?.cards && userOverview.cards.length > 0) {
-      return userOverview.cards.map((c) => ({
-        id: c.id,
-        title: c.title,
-        value: c.value,
-        subtitle: c.subtitle,
-        hasCrown:
-          c.icon === 'crown' ||
-          c.icon === 'award' ||
-          c.icon === 'users' ||
-          c.id === 'total_user' ||
-          c.id === 'plus_user' ||
-          c.id === 'premium_user',
-      }));
-    }
-
-    return [
-      {
-        id: 'total_user',
-        title: 'Total User',
-        subtitle: 'Total registered user since',
-        value: userOverview?.total_users ?? 125,
-        hasCrown: true,
-      },
-      {
-        id: 'free_user',
-        title: 'Free Plan User',
-        subtitle: 'Total users who are using free plan',
-        value: userOverview?.free_plan_users ?? 125,
-        hasCrown: false,
-      },
-      {
-        id: 'plus_user',
-        title: 'rai Plus User',
-        subtitle: 'Total users who are using plus plan',
-        value: userOverview?.plus_users ?? 125,
-        hasCrown: true,
-      },
-      {
-        id: 'premium_user',
-        title: 'rai Premium User',
-        subtitle: 'Total users who are using premium plan',
-        value: userOverview?.premium_users ?? 125,
-        hasCrown: true,
-      },
-    ];
+    const cards = userOverview?.cards || [];
+    return cards.map((c) => ({
+      id: c.id,
+      title: c.title,
+      value: c.value,
+      subtitle: c.subtitle,
+      hasCrown:
+        c.icon === 'crown' ||
+        c.icon === 'award' ||
+        c.icon === 'users' ||
+        c.id === 'total_user' ||
+        c.id === 'plus_user' ||
+        c.id === 'premium_user',
+    }));
   }, [userOverview]);
 
-  // Chart data mapping from API response (labels + data)
+  // Real chart points directly from API response
   const chartPoints = useMemo(() => {
     if (
       growthOverview?.labels &&
@@ -149,70 +184,14 @@ export default function Dashboard() {
       });
     }
 
-    // High fidelity fallback curve matching design aesthetic
-    return [
-      { name: 'Jan', level: 1.0, value: 10 },
-      { name: 'Feb', level: 1.6, value: 25 },
-      { name: 'Mar', level: 2.9, value: 50 },
-      { name: 'Apr', level: 2.1, value: 30 },
-      { name: 'May', level: 0.35, value: 3 },
-      { name: 'Jun', level: 1.1, value: 12 },
-      { name: 'Jul', level: 1.8, value: 22 },
-      { name: 'Aug', level: 2.4, value: 38 },
-      { name: 'Sep', level: 4.6, value: 380 },
-      { name: 'Oct', level: 4.3, value: 320 },
-      { name: 'Nov', level: 2.8, value: 45 },
-      { name: 'Dec', level: 3.8, value: 90 },
-    ];
+    return [];
   }, [growthOverview]);
 
-  // Subscribers list from API with fallback
+  // Real subscribers list directly from API
   const subscribers = useMemo(() => {
     const list =
       dashboardData?.today_subscribers || dashboardData?.recent_users;
-    if (list && Array.isArray(list) && list.length > 0) {
-      return list;
-    }
-
-    // Default reference items
-    return [
-      {
-        sl: '01',
-        username: 'trendify_co',
-        name: 'Trendify Co.',
-        photo: null,
-        email: 'test@gmail.com',
-        subscribed_plan: 'rai premium',
-        purchase_date: '23 Sep 25\n11:34 PM',
-        expire_date: '23 Sep 25\n11:34 PM',
-        status: 'Active',
-        is_active: true,
-      },
-      {
-        sl: '02',
-        username: 'trendify_co',
-        name: 'Trendify Co.',
-        photo: null,
-        email: 'test@gmail.com',
-        subscribed_plan: 'rai plus',
-        purchase_date: '23 Sep 25\n11:34 PM',
-        expire_date: '23 Sep 25\n11:34 PM',
-        status: 'Active',
-        is_active: true,
-      },
-      {
-        sl: '03',
-        username: 'trendify_co',
-        name: 'Trendify Co.',
-        photo: null,
-        email: 'test@gmail.com',
-        subscribed_plan: 'Unlimited 36 hours pass',
-        purchase_date: '23 Sep 25\n11:34 PM',
-        expire_date: '23 Sep 25\n11:34 PM',
-        status: 'Active',
-        is_active: true,
-      },
-    ];
+    return Array.isArray(list) ? list : [];
   }, [dashboardData]);
 
   const availableFilters = growthOverview?.available_filters || [
@@ -220,6 +199,29 @@ export default function Dashboard() {
     'this_month',
     'this_year',
   ];
+
+  // If initial load and no real data yet, show skeleton loading
+  if (isLoading || !dashboardData) {
+    return (
+      <Layout>
+        {isError ? (
+          <div className="w-full p-8 bg-[#121316] border border-[#22242b] rounded-2xl text-center">
+            <p className="text-red-400 mb-4 text-sm font-medium">
+              Failed to load dashboard overview data.
+            </p>
+            <button
+              onClick={() => refetch()}
+              className="px-4 py-2 bg-[#1e2029] hover:bg-[#282a36] text-white text-sm rounded-lg border border-[#2e313d] transition"
+            >
+              Try Again
+            </button>
+          </div>
+        ) : (
+          <DashboardSkeleton />
+        )}
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
@@ -230,13 +232,7 @@ export default function Dashboard() {
             {header?.greeting ? `${header.greeting},` : 'Good morning,'}
           </p>
           <h1 className="text-2xl md:text-3xl font-bold text-white flex items-center gap-2">
-            {header?.admin_name ? (
-              header.admin_name
-            ) : (
-              <>
-                {fallbackUserName}! <span role="img" aria-label="wave">👋</span>
-              </>
-            )}
+            {header?.admin_name || 'Admin'}
           </h1>
         </div>
 
@@ -264,7 +260,12 @@ export default function Dashboard() {
         {/* Growth Overview Section */}
         <div className="bg-[#121316] border border-[#22242b] rounded-2xl p-6">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg md:text-xl font-bold text-white">Growth Overview</h2>
+            <div className="flex items-center gap-3">
+              <h2 className="text-lg md:text-xl font-bold text-white">Growth Overview</h2>
+              {isFetching && (
+                <Loader2 size={16} className="animate-spin text-[#8e92a4]" />
+              )}
+            </div>
 
             {/* Timeframe Dropdown */}
             <div className="relative">
@@ -303,76 +304,82 @@ export default function Dashboard() {
 
           {/* Smooth Line Chart */}
           <div className="h-64 md:h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={chartPoints}
-                margin={{ top: 15, right: 15, left: -15, bottom: 5 }}
-              >
-                <CartesianGrid
-                  stroke="#22242e"
-                  strokeDasharray="4 4"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="name"
-                  stroke="#717684"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  dy={5}
-                />
-                <YAxis
-                  domain={[0, 6]}
-                  ticks={[0, 1, 2, 3, 4, 5, 6]}
-                  tickFormatter={(val) => {
-                    const labels = {
-                      0: '0',
-                      1: '10',
-                      2: '20',
-                      3: '50',
-                      4: '100',
-                      5: '500',
-                      6: '1000',
-                    };
-                    return labels[val] ?? '';
-                  }}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#717684', fontSize: 12 }}
-                  width={50}
-                />
-                <Tooltip
-                  cursor={{ stroke: '#2e313d', strokeDasharray: '3 3' }}
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      const item = payload[0].payload;
-                      return (
-                        <div className="bg-[#1b1c24] border border-[#2e313d] px-3 py-1.5 rounded-lg shadow-xl text-xs">
-                          <div className="text-[#8e92a4]">{item.name || 'Growth'}</div>
-                          <div className="text-white font-semibold text-sm">
-                            {item.value} users
+            {chartPoints.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={chartPoints}
+                  margin={{ top: 15, right: 15, left: -15, bottom: 5 }}
+                >
+                  <CartesianGrid
+                    stroke="#22242e"
+                    strokeDasharray="4 4"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="name"
+                    stroke="#717684"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    dy={5}
+                  />
+                  <YAxis
+                    domain={[0, 6]}
+                    ticks={[0, 1, 2, 3, 4, 5, 6]}
+                    tickFormatter={(val) => {
+                      const labels = {
+                        0: '0',
+                        1: '10',
+                        2: '20',
+                        3: '50',
+                        4: '100',
+                        5: '500',
+                        6: '1000',
+                      };
+                      return labels[val] ?? '';
+                    }}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#717684', fontSize: 12 }}
+                    width={50}
+                  />
+                  <Tooltip
+                    cursor={{ stroke: '#2e313d', strokeDasharray: '3 3' }}
+                    content={({ active, payload }) => {
+                      if (active && payload && payload.length) {
+                        const item = payload[0].payload;
+                        return (
+                          <div className="bg-[#1b1c24] border border-[#2e313d] px-3 py-1.5 rounded-lg shadow-xl text-xs">
+                            <div className="text-[#8e92a4]">{item.name || 'Growth'}</div>
+                            <div className="text-white font-semibold text-sm">
+                              {item.value} users
+                            </div>
                           </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                <Line
-                  type="natural"
-                  dataKey="level"
-                  stroke="#ffffff"
-                  strokeWidth={2}
-                  dot={{ r: 2.5, fill: '#ffffff', stroke: '#121316', strokeWidth: 1 }}
-                  activeDot={{
-                    r: 4.5,
-                    fill: '#ffffff',
-                    stroke: '#121316',
-                    strokeWidth: 2,
-                  }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+                        );
+                      }
+                      return null;
+                    }}
+                  />
+                  <Line
+                    type="natural"
+                    dataKey="level"
+                    stroke="#ffffff"
+                    strokeWidth={2}
+                    dot={{ r: 2.5, fill: '#ffffff', stroke: '#121316', strokeWidth: 1 }}
+                    activeDot={{
+                      r: 4.5,
+                      fill: '#ffffff',
+                      stroke: '#121316',
+                      strokeWidth: 2,
+                    }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full w-full flex items-center justify-center text-[#8e92a4] text-sm">
+                No growth data available for this timeframe.
+              </div>
+            )}
           </div>
         </div>
 
@@ -411,78 +418,93 @@ export default function Dashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#22242b]">
-                  {subscribers.map((item, idx) => {
-                    const [pDate, pTime] = (item.purchase_date || '').split('\n');
-                    const [eDate, eTime] = (item.expire_date || '').split('\n');
-                    const avatarUrl = item.photo ? getImageUrl(item.photo) : null;
-                    const initial = (item.name || item.username || 'U')[0]?.toUpperCase() || 'U';
+                  {subscribers.length > 0 ? (
+                    subscribers.map((item, idx) => {
+                      const [pDate, pTime] = (item.purchase_date || '').split('\n');
+                      const [eDate, eTime] = (item.expire_date || '').split('\n');
+                      const avatarUrl = item.photo ? getImageUrl(item.photo) : null;
+                      const initial = (item.name || item.username || 'U')[0]?.toUpperCase() || 'U';
 
-                    return (
-                      <tr
-                        key={item.id || idx}
-                        className="hover:bg-[#16171d]/60 transition-colors"
-                      >
-                        <td className="py-4 px-6 text-sm text-[#8e92a4] font-normal">
-                          {item.sl || String(idx + 1).padStart(2, '0')}
-                        </td>
-                        <td className="py-4 px-6">
-                          <div className="flex items-center gap-3">
-                            {avatarUrl ? (
-                              <img
-                                src={avatarUrl}
-                                alt={item.name || item.username}
-                                className="w-8 h-8 rounded-full object-cover border border-[#2e313d]"
-                                onError={(e) => {
-                                  e.target.style.display = 'none';
-                                }}
-                              />
-                            ) : (
-                              <div className="w-8 h-8 rounded-full bg-[#1e2029] border border-[#2e313d] flex items-center justify-center text-xs font-medium text-[#8e92a4] shrink-0">
-                                {initial}
-                              </div>
-                            )}
-                            <div>
-                              <div className="text-sm font-medium text-white">
-                                {item.username}
-                              </div>
-                              <div className="text-xs text-[#8e92a4]">
-                                {item.name}
+                      return (
+                        <tr
+                          key={item.id || idx}
+                          className="hover:bg-[#16171d]/60 transition-colors"
+                        >
+                          <td className="py-4 px-6 text-sm text-[#8e92a4] font-normal">
+                            {item.sl || String(idx + 1).padStart(2, '0')}
+                          </td>
+                          <td className="py-4 px-6">
+                            <div className="flex items-center gap-3">
+                              {avatarUrl ? (
+                                <img
+                                  src={avatarUrl}
+                                  alt={item.name || item.username}
+                                  className="w-8 h-8 rounded-full object-cover border border-[#2e313d]"
+                                  onError={(e) => {
+                                    e.target.style.display = 'none';
+                                  }}
+                                />
+                              ) : (
+                                <div className="w-8 h-8 rounded-full bg-[#1e2029] border border-[#2e313d] flex items-center justify-center text-xs font-medium text-[#8e92a4] shrink-0">
+                                  {initial}
+                                </div>
+                              )}
+                              <div>
+                                <div className="text-sm font-medium text-white">
+                                  {item.username}
+                                </div>
+                                <div className="text-xs text-[#8e92a4]">
+                                  {item.name}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        </td>
-                        <td className="py-4 px-6 text-sm text-[#cfd3dc]">
-                          {item.email}
-                        </td>
-                        <td className="py-4 px-6 text-sm text-[#cfd3dc] max-w-[160px] leading-snug">
-                          {item.subscribed_plan}
-                        </td>
-                        <td className="py-4 px-6">
-                          <div className="text-sm text-[#cfd3dc]">{pDate || item.purchase_date}</div>
-                          {pTime && (
-                            <div className="text-xs text-[#8e92a4]">{pTime}</div>
-                          )}
-                        </td>
-                        <td className="py-4 px-6">
-                          <div className="text-sm text-[#cfd3dc]">{eDate || item.expire_date}</div>
-                          {eTime && (
-                            <div className="text-xs text-[#8e92a4]">{eTime}</div>
-                          )}
-                        </td>
-                        <td className="py-4 px-6 text-sm font-medium">
-                          <span
-                            className={
-                              item.is_active || item.status === 'Active'
-                                ? 'text-[#10b981]'
-                                : 'text-[#8e92a4]'
-                            }
-                          >
-                            {item.status || (item.is_active ? 'Active' : 'Inactive')}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          </td>
+                          <td className="py-4 px-6 text-sm text-[#cfd3dc]">
+                            {item.email}
+                          </td>
+                          <td className="py-4 px-6 text-sm text-[#cfd3dc] max-w-[160px] leading-snug">
+                            {item.subscribed_plan}
+                          </td>
+                          <td className="py-4 px-6">
+                            <div className="text-sm text-[#cfd3dc]">
+                              {pDate || item.purchase_date}
+                            </div>
+                            {pTime && (
+                              <div className="text-xs text-[#8e92a4]">{pTime}</div>
+                            )}
+                          </td>
+                          <td className="py-4 px-6">
+                            <div className="text-sm text-[#cfd3dc]">
+                              {eDate || item.expire_date}
+                            </div>
+                            {eTime && (
+                              <div className="text-xs text-[#8e92a4]">{eTime}</div>
+                            )}
+                          </td>
+                          <td className="py-4 px-6 text-sm font-medium">
+                            <span
+                              className={
+                                item.is_active || item.status === 'Active'
+                                  ? 'text-[#10b981]'
+                                  : 'text-[#8e92a4]'
+                              }
+                            >
+                              {item.status || (item.is_active ? 'Active' : 'Inactive')}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="py-12 text-center text-[#8e92a4] text-sm"
+                      >
+                        No subscribers recorded for today.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
