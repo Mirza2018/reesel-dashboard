@@ -7,6 +7,7 @@ import {
   EyeOff,
   Loader2,
   X,
+  AlertCircle,
 } from 'lucide-react';
 import Layout from '../layouts/Layout';
 import {
@@ -69,6 +70,8 @@ export default function Settings() {
   const [showCurrentPass, setShowCurrentPass] = useState(false);
   const [showNewPass, setShowNewPass] = useState(false);
   const [showConfirmPass, setShowConfirmPass] = useState(false);
+  const [passwordGeneralError, setPasswordGeneralError] = useState('');
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState({});
   const [passwordChange, { isLoading: isChangingPassword }] =
     usePasswordChangeMutation();
 
@@ -177,42 +180,75 @@ export default function Settings() {
   // Handle Change Password
   const handleSubmitPassword = async (e) => {
     e?.preventDefault();
+    setPasswordGeneralError('');
+    const fieldErrs = {};
+
     if (!currentPassword) {
-      toast.error('Please enter your current password');
-      return;
+      fieldErrs.old_password = 'Enter current password';
     }
     if (!newPassword) {
-      toast.error('Please enter a new password');
-      return;
+      fieldErrs.new_password = 'Enter new password';
+    } else if (newPassword.length < 6) {
+      fieldErrs.new_password = 'New password must be at least 6 characters';
     }
-    if (newPassword.length < 6) {
-      toast.error('New password must be at least 6 characters');
-      return;
+    if (!confirmPassword) {
+      fieldErrs.confirm_new_password = 'Confirm your new password';
+    } else if (newPassword && confirmPassword && newPassword !== confirmPassword) {
+      fieldErrs.confirm_new_password = 'Passwords do not match';
     }
-    if (newPassword !== confirmPassword) {
-      toast.error('New passwords do not match');
+
+    if (Object.keys(fieldErrs).length > 0) {
+      setPasswordFieldErrors(fieldErrs);
+      toast.error('Please fix the errors in the form');
       return;
     }
 
     try {
       const res = await passwordChange({
         old_password: currentPassword,
-        current_password: currentPassword,
         new_password: newPassword,
-        confirm_password: confirmPassword,
         confirm_new_password: confirmPassword,
-        new_password2: confirmPassword,
       }).unwrap();
 
-      toast.success(res?.message || 'Password changed successfully');
+      toast.success(res?.message || 'Password changed successfully.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setPasswordFieldErrors({});
+      setPasswordGeneralError('');
     } catch (err) {
-      toast.error(
+      const errors = err?.data?.errors;
+      const fieldErrors = {};
+
+      if (errors && typeof errors === 'object' && !Array.isArray(errors)) {
+        if (errors.old_password) {
+          fieldErrors.old_password = Array.isArray(errors.old_password)
+            ? errors.old_password.join(' ')
+            : String(errors.old_password);
+        }
+        if (errors.new_password) {
+          fieldErrors.new_password = Array.isArray(errors.new_password)
+            ? errors.new_password.join(' ')
+            : String(errors.new_password);
+        }
+        if (errors.confirm_new_password || errors.confirm_password) {
+          const cErr = errors.confirm_new_password || errors.confirm_password;
+          fieldErrors.confirm_new_password = Array.isArray(cErr)
+            ? cErr.join(' ')
+            : String(cErr);
+        }
+      }
+
+      const generalMsg =
         err?.data?.message ||
-          'Failed to change password. Please verify your current password.'
-      );
+        (typeof errors === 'string' ? errors : null) ||
+        (!Object.keys(fieldErrors).length
+          ? 'Failed to change password. Please verify your current password.'
+          : '');
+
+      setPasswordFieldErrors(fieldErrors);
+      setPasswordGeneralError(generalMsg);
+      if (generalMsg) toast.error(generalMsg);
     }
   };
 
@@ -399,6 +435,14 @@ export default function Settings() {
 
                 <div className="max-w-2xl py-2">
                   <form onSubmit={handleSubmitPassword} className="space-y-5">
+                    {/* General Error Banner */}
+                    {passwordGeneralError && (
+                      <div className="p-3.5 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-2.5 text-red-400 text-xs animate-in fade-in duration-150">
+                        <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                        <span className="leading-relaxed">{passwordGeneralError}</span>
+                      </div>
+                    )}
+
                     {/* Current Password */}
                     <div>
                       <label className="text-xs text-[#8e92a4] font-medium mb-2 block">
@@ -408,9 +452,22 @@ export default function Settings() {
                         <input
                           type={showCurrentPass ? 'text' : 'password'}
                           value={currentPassword}
-                          onChange={(e) => setCurrentPassword(e.target.value)}
+                          onChange={(e) => {
+                            setCurrentPassword(e.target.value);
+                            if (passwordFieldErrors.old_password) {
+                              setPasswordFieldErrors((prev) => ({
+                                ...prev,
+                                old_password: null,
+                              }));
+                            }
+                            if (passwordGeneralError) setPasswordGeneralError('');
+                          }}
                           placeholder="Enter current password"
-                          className="w-full bg-[#121316] border border-[#2e313d] rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder-[#686b77] focus:outline-none focus:border-gray-400 transition"
+                          className={`w-full bg-[#121316] border ${
+                            passwordFieldErrors.old_password
+                              ? 'border-red-500/60 focus:border-red-500'
+                              : 'border-[#2e313d] focus:border-gray-400'
+                          } rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder-[#686b77] focus:outline-none transition`}
                         />
                         <button
                           type="button"
@@ -427,6 +484,12 @@ export default function Settings() {
                           )}
                         </button>
                       </div>
+                      {passwordFieldErrors.old_password && (
+                        <p className="mt-1.5 text-xs text-red-400 flex items-center gap-1.5">
+                          <AlertCircle size={13} />
+                          <span>{passwordFieldErrors.old_password}</span>
+                        </p>
+                      )}
                     </div>
 
                     {/* New Password */}
@@ -438,9 +501,22 @@ export default function Settings() {
                         <input
                           type={showNewPass ? 'text' : 'password'}
                           value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
+                          onChange={(e) => {
+                            setNewPassword(e.target.value);
+                            if (passwordFieldErrors.new_password) {
+                              setPasswordFieldErrors((prev) => ({
+                                ...prev,
+                                new_password: null,
+                              }));
+                            }
+                            if (passwordGeneralError) setPasswordGeneralError('');
+                          }}
                           placeholder="Enter new password"
-                          className="w-full bg-[#121316] border border-[#2e313d] rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder-[#686b77] focus:outline-none focus:border-gray-400 transition"
+                          className={`w-full bg-[#121316] border ${
+                            passwordFieldErrors.new_password
+                              ? 'border-red-500/60 focus:border-red-500'
+                              : 'border-[#2e313d] focus:border-gray-400'
+                          } rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder-[#686b77] focus:outline-none transition`}
                         />
                         <button
                           type="button"
@@ -457,6 +533,12 @@ export default function Settings() {
                           )}
                         </button>
                       </div>
+                      {passwordFieldErrors.new_password && (
+                        <p className="mt-1.5 text-xs text-red-400 flex items-center gap-1.5">
+                          <AlertCircle size={13} />
+                          <span>{passwordFieldErrors.new_password}</span>
+                        </p>
+                      )}
                     </div>
 
                     {/* Confirm New Password */}
@@ -468,9 +550,22 @@ export default function Settings() {
                         <input
                           type={showConfirmPass ? 'text' : 'password'}
                           value={confirmPassword}
-                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            if (passwordFieldErrors.confirm_new_password) {
+                              setPasswordFieldErrors((prev) => ({
+                                ...prev,
+                                confirm_new_password: null,
+                              }));
+                            }
+                            if (passwordGeneralError) setPasswordGeneralError('');
+                          }}
                           placeholder="Re-type new password"
-                          className="w-full bg-[#121316] border border-[#2e313d] rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder-[#686b77] focus:outline-none focus:border-gray-400 transition"
+                          className={`w-full bg-[#121316] border ${
+                            passwordFieldErrors.confirm_new_password
+                              ? 'border-red-500/60 focus:border-red-500'
+                              : 'border-[#2e313d] focus:border-gray-400'
+                          } rounded-xl px-4 py-3 pr-11 text-sm text-white placeholder-[#686b77] focus:outline-none transition`}
                         />
                         <button
                           type="button"
@@ -489,6 +584,12 @@ export default function Settings() {
                           )}
                         </button>
                       </div>
+                      {passwordFieldErrors.confirm_new_password && (
+                        <p className="mt-1.5 text-xs text-red-400 flex items-center gap-1.5">
+                          <AlertCircle size={13} />
+                          <span>{passwordFieldErrors.confirm_new_password}</span>
+                        </p>
+                      )}
                     </div>
 
                     {/* Set New Password Button */}
