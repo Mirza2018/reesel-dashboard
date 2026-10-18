@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { HiBell, HiCog, HiLogout } from 'react-icons/hi';
+import { HiLogout, HiCog } from 'react-icons/hi';
 import { logOut } from '../redux/features/auth/authSlice';
+import { useGetProfileQuery } from '../redux/features/auth/authApi';
+import { getImageUrl } from '../config/env';
 import { toast } from 'sonner';
 
 export default function Header() {
@@ -11,6 +13,10 @@ export default function Header() {
   const dispatch = useDispatch();
   const user = useSelector((state) => state.auth.user);
 
+  // Fetch real profile data from /auth/profile
+  const { data: profileData } = useGetProfileQuery();
+  const profile = profileData?.data || profileData || {};
+
   const handleLogout = () => {
     dispatch(logOut());
     toast.success('Logged out successfully');
@@ -18,9 +24,12 @@ export default function Header() {
     setIsOpen(false);
   };
 
-  const displayName = user?.username || 'Admin';
+  const fullName = `${profile.first_name || ''} ${profile.last_name || ''}`.trim();
+  const displayName = fullName || profile.username || user?.username || 'Admin';
+  const profilePicture = profile.profile_picture || profile.photo || user?.profile_picture;
   const initials = displayName
     .split(' ')
+    .filter(Boolean)
     .map((n) => n[0])
     .join('')
     .toUpperCase()
@@ -28,32 +37,68 @@ export default function Header() {
 
   return (
     <header className="fixed top-0 left-0 right-0 md:left-64 bg-black border-b border-gray-800 z-30">
-      <div className="px-6 py-4 flex items-center justify-end">
+      <div className="px-6 py-3.5 flex items-center justify-between">
+        {/* Top Left: Admin Image and Name */}
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full overflow-hidden border border-[#2e313d] bg-[#1a1c24] shrink-0">
+            {profilePicture ? (
+              <img
+                src={getImageUrl(profilePicture)}
+                alt={displayName}
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  e.target.style.display = 'none';
+                  if (e.target.nextSibling) {
+                    e.target.nextSibling.style.display = 'flex';
+                  }
+                }}
+              />
+            ) : null}
+            <div
+              className={`w-full h-full items-center justify-center font-bold text-xs text-white bg-gradient-to-br from-red-500 to-pink-500 ${
+                profilePicture ? 'hidden' : 'flex'
+              }`}
+            >
+              {initials}
+            </div>
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-white leading-tight">
+              {displayName}
+            </h2>
+            <p className="text-[11px] text-[#8e92a4]">Admin</p>
+          </div>
+        </div>
 
-
-        {/* Right Section */}
-        <div className="flex items-center gap-6 ml-4">
-          {/* Notification */}
-          {/* <button className="relative text-gray-300 hover:text-white transition">
-            <HiBell size={20} />
-            <span className="absolute -top-1 -right-1 bg-red-600 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-              3
-            </span>
-          </button> */}
-
-          {/* Settings */}
-          {/* <button className="text-gray-300 hover:text-white transition">
-            <HiCog size={20} />
-          </button> */}
-
-          {/* User Profile Dropdown */}
+        {/* Top Right: User Profile Dropdown */}
+        <div className="flex items-center gap-4">
           <div className="relative">
             <button
               onClick={() => setIsOpen(!isOpen)}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-900 transition"
+              className="flex items-center gap-3 px-2 py-1.5 rounded-xl hover:bg-[#16171d] transition cursor-pointer"
+              aria-label="User menu"
             >
-              <div className="w-10 h-10 bg-gradient-to-br from-red-500 to-pink-500 rounded-full flex items-center justify-center text-white font-bold text-sm">
-                {initials}
+              <div className="w-9 h-9 rounded-full overflow-hidden border border-[#2e313d] bg-[#1a1c24] shrink-0">
+                {profilePicture ? (
+                  <img
+                    src={getImageUrl(profilePicture)}
+                    alt={displayName}
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      e.target.style.display = 'none';
+                      if (e.target.nextSibling) {
+                        e.target.nextSibling.style.display = 'flex';
+                      }
+                    }}
+                  />
+                ) : null}
+                <div
+                  className={`w-full h-full items-center justify-center font-bold text-xs text-white bg-gradient-to-br from-red-500 to-pink-500 ${
+                    profilePicture ? 'hidden' : 'flex'
+                  }`}
+                >
+                  {initials}
+                </div>
               </div>
               <div className="hidden sm:block text-left">
                 <p className="text-sm font-medium text-white">{displayName}</p>
@@ -63,12 +108,30 @@ export default function Header() {
 
             {/* Dropdown Menu */}
             {isOpen && (
-              <div className="absolute right-0 mt-2 w-48 bg-gray-900 border border-gray-800 rounded-lg shadow-lg py-2 z-50">
+              <div className="absolute right-0 mt-2 w-52 bg-[#16171d] border border-[#2e313d] rounded-xl shadow-2xl py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
+                <div className="px-4 py-2 border-b border-[#22242b]">
+                  <p className="text-sm font-medium text-white truncate">
+                    {displayName}
+                  </p>
+                  <p className="text-xs text-[#8e92a4] truncate">
+                    {profile.email || user?.email || 'admin@gmail.com'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    setIsOpen(false);
+                    navigate('/settings');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-4 py-2.5 text-xs text-[#cfd3dc] hover:text-white hover:bg-[#1f2029] transition cursor-pointer"
+                >
+                  <HiCog size={16} />
+                  <span>Settings</span>
+                </button>
                 <button
                   onClick={handleLogout}
-                  className="w-full flex items-center gap-3 px-4 py-2 text-red-400 hover:bg-gray-800 transition text-sm"
+                  className="w-full flex items-center gap-2.5 px-4 py-2.5 text-xs text-red-400 hover:bg-red-500/10 transition cursor-pointer"
                 >
-                  <HiLogout size={18} />
+                  <HiLogout size={16} />
                   <span>Logout</span>
                 </button>
               </div>

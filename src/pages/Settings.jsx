@@ -18,7 +18,6 @@ import {
   useGetPageQuery,
   useUpdatePageContentMutation,
 } from '../redux/features/dashboard/dashboardApi';
-import { useUploadMediaImageMutation } from '../redux/features/media/mediaApi';
 import { getImageUrl } from '../config/env';
 import { toast } from 'sonner';
 
@@ -26,7 +25,7 @@ export default function Settings() {
   // Navigation tabs: 'account_info' | 'change_password' | 'page_settings'
   const [activeTab, setActiveTab] = useState('account_info');
 
-  // Profile data from API
+  // Profile data from API (/auth/profile)
   const {
     data: profileData,
     isLoading: isProfileLoading,
@@ -34,8 +33,6 @@ export default function Settings() {
   } = useGetProfileQuery();
   const [updateProfile, { isLoading: isUpdatingProfile }] =
     useUpdateProfileMutation();
-  const [uploadMediaImage, { isLoading: isUploadingPhoto }] =
-    useUploadMediaImageMutation();
 
   const profile = profileData?.data || profileData || {};
 
@@ -46,19 +43,17 @@ export default function Settings() {
   const [isNameModalOpen, setIsNameModalOpen] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [username, setUsername] = useState('');
 
   // Change Email Modal state
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [emailInput, setEmailInput] = useState('');
 
-  // Synchronize name inputs when profile loads or modal opens
+  // Synchronize name and username inputs when opening name modal
   const openNameModal = () => {
-    const rawName = profile.name || profile.username || 'Alex Smith';
-    const parts = rawName.trim().split(' ');
-    setFirstName(profile.first_name || parts[0] || '');
-    setLastName(
-      profile.last_name || (parts.length > 1 ? parts.slice(1).join(' ') : '')
-    );
+    setFirstName(profile.first_name || '');
+    setLastName(profile.last_name || '');
+    setUsername(profile.username || '');
     setIsNameModalOpen(true);
   };
 
@@ -93,40 +88,21 @@ export default function Settings() {
     about_us: 'About Us',
   };
 
-  // Handle Photo Upload
+  // Handle Photo Upload via form-data
   const handlePhotoSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     const formData = new FormData();
-    formData.append('image', file);
-    formData.append('file', file);
+    formData.append('profile_picture', file);
+    formData.append('first_name', profile.first_name || '');
+    formData.append('last_name', profile.last_name || '');
+    formData.append('username', profile.username || '');
 
     try {
-      const uploadRes = await uploadMediaImage(formData).unwrap();
-      const uploadedUrl =
-        uploadRes?.url ||
-        uploadRes?.data?.url ||
-        uploadRes?.image ||
-        uploadRes?.data?.image ||
-        uploadRes?.photo ||
-        uploadRes?.data?.photo;
-
-      if (uploadedUrl) {
-        await updateProfile({
-          photo: uploadedUrl,
-          profile_picture: uploadedUrl,
-        }).unwrap();
-        toast.success('Profile photo updated successfully');
-        refetchProfile();
-      } else {
-        // Fallback: update profile with file directly if backend expects multipart
-        const directForm = new FormData();
-        directForm.append('photo', file);
-        await updateProfile(directForm).unwrap();
-        toast.success('Profile photo updated successfully');
-        refetchProfile();
-      }
+      const res = await updateProfile(formData).unwrap();
+      toast.success(res?.message || 'Profile updated successfully.');
+      refetchProfile();
     } catch (err) {
       toast.error(err?.data?.message || 'Failed to update profile photo');
     } finally {
@@ -134,21 +110,24 @@ export default function Settings() {
     }
   };
 
-  // Handle Photo Removal
+  // Handle Photo Removal via form-data
   const handleRemovePhoto = async () => {
+    const formData = new FormData();
+    formData.append('profile_picture', '');
+    formData.append('first_name', profile.first_name || '');
+    formData.append('last_name', profile.last_name || '');
+    formData.append('username', profile.username || '');
+
     try {
-      await updateProfile({
-        photo: null,
-        profile_picture: null,
-      }).unwrap();
-      toast.success('Profile photo removed');
+      const res = await updateProfile(formData).unwrap();
+      toast.success(res?.message || 'Profile photo removed');
       refetchProfile();
     } catch (err) {
       toast.error(err?.data?.message || 'Failed to remove profile photo');
     }
   };
 
-  // Handle Update Name
+  // Handle Update Name via form-data
   const handleSaveName = async (e) => {
     e?.preventDefault();
     if (!firstName.trim() && !lastName.trim()) {
@@ -156,15 +135,14 @@ export default function Settings() {
       return;
     }
 
-    const full = `${firstName.trim()} ${lastName.trim()}`.trim();
-    try {
-      await updateProfile({
-        name: full,
-        first_name: firstName.trim(),
-        last_name: lastName.trim(),
-      }).unwrap();
+    const formData = new FormData();
+    formData.append('first_name', firstName.trim());
+    formData.append('last_name', lastName.trim());
+    formData.append('username', username.trim() || profile.username || '');
 
-      toast.success('Name updated successfully');
+    try {
+      const res = await updateProfile(formData).unwrap();
+      toast.success(res?.message || 'Profile updated successfully.');
       setIsNameModalOpen(false);
       refetchProfile();
     } catch (err) {
@@ -180,12 +158,15 @@ export default function Settings() {
       return;
     }
 
-    try {
-      await updateProfile({
-        email: emailInput.trim(),
-      }).unwrap();
+    const formData = new FormData();
+    formData.append('email', emailInput.trim());
+    formData.append('first_name', profile.first_name || '');
+    formData.append('last_name', profile.last_name || '');
+    formData.append('username', profile.username || '');
 
-      toast.success('Email updated successfully');
+    try {
+      const res = await updateProfile(formData).unwrap();
+      toast.success(res?.message || 'Email updated successfully.');
       setIsEmailModalOpen(false);
       refetchProfile();
     } catch (err) {
@@ -235,16 +216,12 @@ export default function Settings() {
     }
   };
 
-  // Display Name & Email fallback
-  const displayName =
-    profile.name ||
-    (profile.first_name || profile.last_name
-      ? `${profile.first_name || ''} ${profile.last_name || ''}`.trim()
-      : profile.username || 'Alex Smith');
-
-  const displayEmail = profile.email || 'alexsmith@gmail.com';
+  // Display Name & Email from /auth/profile response
+  const fullName = `${profile.first_name || ''} ${profile.last_name || ''}`.trim();
+  const displayName = fullName || profile.username || 'Admin';
+  const displayEmail = profile.email || 'admin@gmail.com';
   const displayPhoto =
-    profile.photo || profile.profile_picture || profile.avatar;
+    profile.profile_picture || profile.photo || profile.avatar;
 
   return (
     <Layout>
@@ -339,10 +316,10 @@ export default function Settings() {
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        disabled={isUploadingPhoto || isUpdatingProfile}
+                        disabled={isUpdatingProfile}
                         className="px-4 py-2.5 bg-[#1a1c24] border border-[#2e313d] hover:border-gray-500 rounded-xl text-xs font-medium text-white flex items-center gap-2 cursor-pointer transition disabled:opacity-50"
                       >
-                        {isUploadingPhoto ? (
+                        {isUpdatingProfile ? (
                           <Loader2 size={15} className="animate-spin" />
                         ) : (
                           <ImageIcon size={15} className="text-[#8e92a4]" />
@@ -701,6 +678,20 @@ export default function Settings() {
                     className="w-full bg-[#121316] border border-[#2e313d] rounded-xl px-4 py-2.5 text-sm text-white placeholder-[#686b77] focus:outline-none focus:border-gray-400 transition"
                   />
                 </div>
+              </div>
+
+              {/* Username */}
+              <div>
+                <label className="text-xs text-[#8e92a4] font-medium mb-1.5 block">
+                  Username
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Write your username"
+                  className="w-full bg-[#121316] border border-[#2e313d] rounded-xl px-4 py-2.5 text-sm text-white placeholder-[#686b77] focus:outline-none focus:border-gray-400 transition"
+                />
               </div>
 
               {/* Action Buttons Centered (Image 2) */}
