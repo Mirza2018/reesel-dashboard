@@ -37,9 +37,9 @@ export default function Header() {
 
   return (
     <header className="fixed top-0 left-0 right-0 md:left-64 bg-black border-b border-gray-800 z-30">
-      <div className="px-6 py-3.5 flex items-center justify-between">
+      <div className="px-6 py-3.5 flex justify-end">
         {/* Top Left: Admin Image and Name */}
-        <div className="flex items-center gap-3">
+        {/* <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-full overflow-hidden border border-[#2e313d] bg-[#1a1c24] shrink-0">
             {profilePicture ? (
               <img
@@ -68,7 +68,7 @@ export default function Header() {
             </h2>
             <p className="text-[11px] text-[#8e92a4]">Admin</p>
           </div>
-        </div>
+        </div> */}
 
         {/* Top Right: User Profile Dropdown */}
         <div className="flex items-center gap-4">
