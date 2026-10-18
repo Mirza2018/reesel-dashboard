@@ -104,10 +104,10 @@ const dashboardApi = baseApi.injectEndpoints({
       providesTags: (result, error, id) => [{ type: "Support", id }],
     }),
     replySupportTicket: builder.mutation({
-      query: ({ id, adminResponse }) => ({
+      query: ({ id, adminResponse, admin_response }) => ({
         url: `dashboard/support/${id}/`,
         method: "PATCH",
-        body: { admin_response: adminResponse },
+        body: { admin_response: admin_response ?? adminResponse },
       }),
       invalidatesTags: ["Support"],
     }),
