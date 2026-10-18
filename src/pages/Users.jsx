@@ -205,6 +205,7 @@ export default function UsersTable() {
           </button>
         </div>
       </div>
-    </Layout>
+    </div>
+  </Layout>
   );
 }
